@@ -708,6 +708,10 @@ document.addEventListener('click', async (e) => {
   if (a === 'config') abrirConfig();
   if (a === 'fechar-config') fecharConfig();
   if (a === 'whats-conectar') conectarWhats(b);
+  if (a === 'cerebro-baixar') baixarCerebro();
+  if (a === 'cerebro-escolher') $('#entrada-cerebro').click();
+  if (a === 'cerebro-enviar') enviarCerebro();
+  if (a === 'cerebro-cancelar') { Cerebro.arquivo = null; Cerebro.erro = ''; pintarCerebro(); }
   if (a === 'motor') api('/api/config/motores', { method: 'POST', body: JSON.stringify({ [b.dataset.campo]: b.dataset.valor }) }).then(pintarConfig);
   if (a === 'whats-desconectar') desconectarWhats();
   if (a === 'acesso-adicionar') autorizarNumero();
@@ -848,11 +852,119 @@ const Grafo = {
   },
 };
 
+// ---------- cérebro: baixar e enviar em zip (Configurações) ----------
+// O servidor trabalha em segundo plano e a tela pergunta como está. O envio vai em pedaços (o proxy na frente do
+// painel corta arquivo grande num pedido só).
+const Cerebro = { dados: null, arquivo: null, enviando: null, erro: '', autoBaixar: false, vigia: null, ultimo: '' };
+const tamanhoLegivel = (b) => (b >= 1073741824 ? `${(b / 1073741824).toFixed(2).replace('.', ',')} GB` : b >= 1048576 ? `${(b / 1048576).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+const quandoLegivel = (ms) => new Date(ms).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+async function pedirCerebro(caminho, opcoes = {}) {
+  const r = await fetch(caminho, opcoes);
+  if (r.status === 401) { mostrarLogin(); throw new Error('Faça login de novo.'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.erro || 'Não deu certo. Tente de novo.');
+  return j;
+}
+function cartaoCerebro() {
+  const d = Cerebro.dados || {}; const t = d.tarefa; const f = Cerebro.arquivo; const env = Cerebro.enviando;
+  const andando = t?.estado === 'andando';
+  const r = t?.resultado || {};
+  const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+  let estado = '';
+  if (env) {
+    const pct = Math.floor((env.feito / env.total) * 100);
+    estado = `<p class="config-dica"><b>Enviando o zip: ${pct}%</b> (${tamanhoLegivel(env.feito)} de ${tamanhoLegivel(env.total)}). Não feche esta aba.</p><div class="cerebro-barra"><i style="width:${pct}%"></i></div>`;
+  } else if (andando) {
+    estado = `<p class="config-dica cerebro-andando"><b>${esc(t.etapa)}…</b> Pode levar alguns minutos.</p>`;
+  } else if (t?.estado === 'erro') {
+    estado = `<p class="config-dica cerebro-erro">${esc(t.erro)}</p>`;
+  } else if (t?.tipo === 'baixar' && t.baixavel) {
+    estado = `<p class="config-dica"><b>Zip pronto:</b> ${plural(r.arquivos, 'arquivo', 'arquivos')}, ${tamanhoLegivel(r.bytes)}.${r.deFora ? ` ${plural(r.deFora, 'arquivo não pôde ser lido e ficou', 'arquivos não puderam ser lidos e ficaram')} de fora.` : ''} Fica disponível por 1 hora.</p>`;
+  } else if (t?.tipo === 'enviar' && t.estado === 'pronto') {
+    estado = `<p class="config-dica"><b>Cérebro trocado:</b> ${plural(r.arquivos, 'arquivo', 'arquivos')}, ${tamanhoLegivel(r.bytes)}.${r.preservados ? ` ${plural(r.preservados, 'credencial ou pasta de programa que não veio no zip continua aqui', 'credenciais e pastas de programa que não vieram no zip continuam aqui')}.` : ''}${r.pausadas ? ` ${plural(r.pausadas, 'conversa pausou', 'conversas pausaram')}: clique no terminal para retomar.` : ''} O cérebro anterior ficou guardado nas cópias abaixo.</p>`;
+  }
+  if (Cerebro.erro) estado += `<p class="config-dica cerebro-erro">${esc(Cerebro.erro)}</p>`;
+  let botoes = '';
+  if (env || andando) botoes = '';
+  else if (f) {
+    botoes = `<p class="config-dica"><b>${esc(f.name)}</b> (${tamanhoLegivel(f.size)}). Isto substitui todo o cérebro atual pelo conteúdo deste zip. Antes da troca, uma cópia do cérebro atual fica guardada neste servidor, e as conversas abertas pausam.</p>
+      <div class="config-botoes"><button class="botao-leve perigo" data-acao="cerebro-enviar">${ic('enviar')} Substituir o cérebro</button><button class="botao-leve" data-acao="cerebro-cancelar">Cancelar</button></div>`;
+  } else {
+    const baixar = t?.tipo === 'baixar' && t.baixavel
+      ? `<a class="botao-leve" href="/api/cerebro/baixar/arquivo" download>${ic('baixar')} Baixar o zip</a>`
+      : `<button class="botao-leve" data-acao="cerebro-baixar">${ic('baixar')} Baixar o cérebro</button>`;
+    botoes = `<div class="config-botoes">${baixar}<button class="botao-leve" data-acao="cerebro-escolher">${ic('enviar')} Enviar um cérebro</button></div>`;
+  }
+  const copias = (d.copias || []).map((c) => `<a class="cerebro-copia" href="/api/cerebro/copias/${esc(c.nome)}" download>${ic('baixar')}<span>${esc(quandoLegivel(c.quando))}</span><span class="config-sutil">${tamanhoLegivel(c.bytes)}</span></a>`).join('');
+  return `<section class="config-cartao" id="cartao-cerebro">
+      <div class="config-cabeca"><span class="config-icone azul">${ic('baixar')}</span>
+        <div class="config-titulo"><b>Cérebro</b><span>Baixe tudo num zip, ou envie um zip para pôr no lugar</span></div></div>
+      ${estado}${botoes}
+      ${copias ? `<div class="cerebro-copias"><span class="config-sutil">Cópias do cérebro guardadas antes de cada envio</span>${copias}</div>` : ''}
+      <p class="config-dica">O zip leva tudo da pasta do cérebro, inclusive credenciais (<code>.env</code>, chaves): guarde em lugar seguro. ${d.limiteMb ? `Limite: ${d.limiteMb} MB.` : 'Sem limite de tamanho: o que manda é o espaço livre no servidor.'}</p>
+    </section>`;
+}
+function pintarCerebro() { const c = $('#cartao-cerebro'); if (c) c.outerHTML = cartaoCerebro(); }
+async function atualizarCerebro() {
+  clearTimeout(Cerebro.vigia);
+  try { Cerebro.dados = await pedirCerebro('/api/cerebro'); } catch { return; }
+  const t = Cerebro.dados.tarefa;
+  const marca = t ? `${t.tipo}:${t.estado}:${t.inicio}` : '';
+  if (marca !== Cerebro.ultimo) {
+    const antes = Cerebro.ultimo; Cerebro.ultimo = marca;
+    if (antes && t?.estado === 'pronto' && t.tipo === 'enviar') carregarArvore();
+    if (t?.estado === 'pronto' && t.tipo === 'baixar' && t.baixavel && Cerebro.autoBaixar) {
+      Cerebro.autoBaixar = false;
+      const a = el('a'); a.href = '/api/cerebro/baixar/arquivo'; a.download = ''; document.body.append(a); a.click(); a.remove();
+    }
+  }
+  pintarCerebro();
+  if (t?.estado === 'andando') Cerebro.vigia = setTimeout(atualizarCerebro, 1500);
+}
+async function baixarCerebro() {
+  Cerebro.erro = ''; Cerebro.autoBaixar = true;
+  try { await pedirCerebro('/api/cerebro/baixar', { method: 'POST' }); } catch (e) { Cerebro.erro = e.message; Cerebro.autoBaixar = false; }
+  await atualizarCerebro();
+}
+async function enviarCerebro() {
+  const f = Cerebro.arquivo; if (!f || Cerebro.enviando) return;
+  Cerebro.erro = ''; Cerebro.enviando = { feito: 0, total: f.size }; pintarCerebro();
+  let id = null;
+  try {
+    const ini = await pedirCerebro('/api/cerebro/envio', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tamanho: f.size }) });
+    id = ini.id;
+    let pos = 0; let falhas = 0;
+    while (pos < f.size) {
+      try {
+        const r = await pedirCerebro(`/api/cerebro/envio/${id}?pos=${pos}`, { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: f.slice(pos, pos + ini.pedaco) });
+        pos = r.recebido; falhas = 0;
+      } catch (e) {
+        // a rede caiu no meio de um pedaço: retoma de onde o servidor parou, até 4 vezes seguidas
+        if (++falhas > 4) throw e;
+        await new Promise((ok) => setTimeout(ok, 1500 * falhas));
+        const agora = await pedirCerebro('/api/cerebro');
+        if (agora.envio?.id !== id) throw e;
+        pos = agora.envio.recebido;
+      }
+      Cerebro.enviando.feito = pos; pintarCerebro();
+    }
+    await pedirCerebro(`/api/cerebro/envio/${id}/concluir`, { method: 'POST' });
+    Cerebro.arquivo = null;
+  } catch (e) {
+    Cerebro.erro = e.message;
+    if (id) fetch(`/api/cerebro/envio/${id}`, { method: 'DELETE' }).catch(() => {});
+  }
+  Cerebro.enviando = null;
+  await atualizarCerebro();
+}
+$('#entrada-cerebro').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) { Cerebro.arquivo = f; Cerebro.erro = ''; pintarCerebro(); } });
+
 // ---------- configurações (engrenagem) ----------
 let qrAtual = null; let qrVencido = false; let acessoAtual = { numeros: [], chatVoce: true };
 async function abrirConfig() {
   $('#folha-config').hidden = false; pintarDock();
   await pintarConfig();
+  atualizarCerebro(); // cópias e tarefa em andamento podem ter mudado desde a última vez que a folha abriu
   clearInterval(abrirConfig.t); abrirConfig.t = setInterval(() => tickConfig().catch(() => {}), 3000);
 }
 // com o QR na tela: só troca a imagem quando o WhatsApp gira o código e redesenha quando conecta ou vence.
@@ -876,6 +988,7 @@ async function tickConfig() {
 function fecharConfig() { $('#folha-config').hidden = true; qrAtual = null; qrVencido = false; pintarDock(); }
 async function pintarConfig() {
   const [cfg, mot, ext] = await Promise.all([api('/api/config'), api('/api/config/motores'), api('/api/extras')]);
+  if (!Cerebro.dados) await atualizarCerebro();
   const itemExtra = (x) => `<li class="extra"><span class="extra-logo"><img src="/logos/${esc(x.logo)}" alt=""></span>
       <span class="extra-texto"><b>${esc(x.nome)}</b><span>${esc(x.faz)}</span></span>
       ${x.instalado ? '<span class="pilula conectado">Instalado</span>' : `<button class="botao-leve" data-acao="pedir" data-pedido="${esc(x.pedido)}">${ic('conversaNova')} Pedir na conversa</button>`}</li>`;
@@ -891,6 +1004,7 @@ async function pintarConfig() {
   const escolha = (campo) => Object.entries(mot.motores).map(([id, m]) => `<button class="botao-leve ${mot[campo] === id ? 'escolhido' : ''}" data-acao="motor" data-campo="${campo}" data-valor="${id}" title="${esc(m.instalado ? m.nome : `Não instalado. ${m.login}`)}"><img class="logo-mini" src="/logos/${id}.svg" alt="">${esc(m.nome)}${m.instalado ? '' : ' ·  não instalado'}</button>`).join('');
   const faltam = Object.values(mot.motores).filter((m) => !m.instalado);
   $('#config-corpo').innerHTML = `
+    ${cartaoCerebro()}
     <section class="config-cartao">
       <div class="config-cabeca"><span class="config-icone azul">${ic('terminal')}</span>
         <div class="config-titulo"><b>Motor de IA</b><span>Quem responde nas conversas: Claude Code, Codex (OpenAI) ou Antigravity (Google)</span></div></div>

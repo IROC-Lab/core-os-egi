@@ -472,3 +472,17 @@ img.selo-motor { width: 14px; height: 14px; padding: 0; border: 0; border-radius
 .comece-icone { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; flex: none; color: #fff; background: var(--acento); }
 .comece-item:first-child .comece-icone, .comece-lista li:nth-child(-n+4) .comece-icone { background: #25d366; }
 .comece-icone svg.i { width: 15px; height: 15px; }
+
+/* cérebro: baixar e enviar em zip (Configurações) */
+.botao-leve.perigo { background: #e5484d; color: #fff; }
+.botao-leve.perigo:hover { background: #cf3a3f; color: #fff; }
+.cerebro-erro { color: #e5484d; }
+.cerebro-andando b::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: var(--acento); animation: cerebro-pulso 1s ease-in-out infinite; }
+@keyframes cerebro-pulso { 50% { opacity: .25; } }
+.cerebro-barra { height: 6px; border-radius: 99px; background: var(--hover); overflow: hidden; }
+.cerebro-barra i { display: block; height: 100%; background: var(--acento); border-radius: 99px; transition: width .3s; }
+.cerebro-copias { display: grid; gap: 6px; }
+.cerebro-copia { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: inherit; text-decoration: none; padding: 6px 10px; border-radius: 10px; background: var(--hover); }
+.cerebro-copia:hover { color: var(--acento); }
+.cerebro-copia svg.i { width: 14px; height: 14px; flex: none; }
+.cerebro-copia .config-sutil { margin-left: auto; }

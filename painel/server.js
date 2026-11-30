@@ -13,6 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { catalogo, PRIMEIROS_TESTES } from './extras.js';
 import { MOTORES, motorDe, disponiveis, comandoTerminal, rodarSemTela, vincularCodex, lerCodex } from './motores.js';
+import { rotasCerebro } from './cerebro-rotas.js';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 
@@ -813,6 +814,15 @@ async function processarCanal() {
     setImmediate(processarCanal);
   }
 }
+
+// ---------- cérebro: baixar e enviar em zip (cerebro-rotas.js) ----------
+rotasCerebro(app, {
+  vault: CFG.vault, dados: CFG.dados, maxMb: Number(process.env.CORE_OS_CEREBRO_MAX_MB) || 0, // 0 = sem limite
+  // enquanto o cérebro responde pelo WhatsApp ou por outro canal, não troca
+  ocupado: () => (whatsOcupado || canalOcupado || conversas.some((c) => c.processando) ? 'O cérebro está respondendo uma mensagem agora. Tente de novo em um minuto.' : ''),
+  // conversas abertas no painel pausam (retomam com um clique no terminal)
+  pausar: () => { let n = 0; for (const v of [...vivos.values()]) { try { v.proc.kill(); n++; } catch { /* já encerrou */ } } return n; },
+});
 
 // ---------- estáticos ----------
 const vendor = (p) => path.join(AQUI, 'node_modules', p);
