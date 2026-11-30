@@ -12,7 +12,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { catalogo, PRIMEIROS_TESTES } from './extras.js';
-import { MOTORES, motorDe, disponiveis, comandoTerminal, rodarSemTela, vincularCodex, lerCodex } from './motores.js';
+import { MOTORES, motorDe, baseDe, disponiveis, comandoTerminal, rodarSemTela, vincularCodex, lerCodex } from './motores.js';
+import { criarOpenRouter } from './openrouter.js';
 import { rotasCerebro } from './cerebro-rotas.js';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
@@ -325,7 +326,15 @@ app.post('/api/config/whatsapp/acesso', (req, res) => {
 app.get('/api/extras', (req, res) => res.json(catalogo(CFG.vault)));
 app.get('/api/primeiros-testes', (req, res) => res.json(PRIMEIROS_TESTES));
 
-// ---------- motores de IA (Claude Code, Codex, Antigravity) ----------
+// ---------- motores de IA (Claude Code, Codex, Antigravity, OpenRouter) ----------
+// OpenRouter: chave e modelo escolhidos no painel (openrouter.js). Roda pelo Codex; vale pras próximas conversas.
+const openrouter = criarOpenRouter({ dados: CFG.dados });
+app.get('/api/config/openrouter', (req, res) => res.json(openrouter.estado()));
+app.post('/api/config/openrouter', (req, res) => {
+  try { res.json(openrouter.salvar({ chave: req.body?.chave, modelo: req.body?.modelo })); } catch (e) { res.status(e.status || 500).json({ erro: e.message }); }
+});
+app.get('/api/openrouter/modelos', async (req, res) => res.json({ modelos: await openrouter.modelos() }));
+
 const prefsMotor = () => ({ padrao: 'claude', whatsapp: 'claude', ...ler('motores.json', {}) });
 app.get('/api/config/motores', (req, res) => res.json({ ...prefsMotor(), motores: disponiveis() }));
 app.post('/api/config/motores', (req, res) => {
@@ -474,7 +483,7 @@ function subagentes(id) {
 function registroDe(c) {
   const m = motorDe(c);
   if (m === 'claude') return lerRegistro(path.join(PROJETOS, `${c.id}.jsonl`)) || {};
-  if (m === 'codex') return lerCodex(c.sessaoMotor).reg || {};
+  if (baseDe(m) === 'codex') return lerCodex(c.sessaoMotor).reg || {};
   return {};
 }
 
@@ -505,7 +514,7 @@ app.get('/api/estado', (req, res) => {
 app.get('/api/conversas/:id/historico', (req, res) => {
   if (!/^[0-9a-f-]{36}$/.test(req.params.id)) return res.status(400).end();
   const conv = conversas.find((c) => c.id === req.params.id);
-  if (conv && motorDe(conv) === 'codex') return res.json(lerCodex(conv.sessaoMotor).itens.slice(-300));
+  if (conv && baseDe(motorDe(conv)) === 'codex') return res.json(lerCodex(conv.sessaoMotor).itens.slice(-300));
   if (conv && motorDe(conv) !== 'claude') return res.json((conv.historico || []).slice(-300));
   let linhas = [];
   try { linhas = fs.readFileSync(path.join(PROJETOS, `${req.params.id}.jsonl`), 'utf8').split('\n'); } catch { return res.json([]); }

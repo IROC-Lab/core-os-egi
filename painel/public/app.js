@@ -465,11 +465,12 @@ function focarTerminal() {
   centralizarEm({ x: parseFloat(c.style.left), y: parseFloat(c.style.top), w: c.offsetWidth, h: c.offsetHeight });
   setTimeout(() => S.terminais.get(S.ativa)?.term.focus(), 400);
 }
-// ---------- seletor de motor (Claude Code, Codex, Antigravity) ----------
+// ---------- seletor de motor (Claude Code, Codex, Antigravity, OpenRouter) ----------
 const MOTORES_UI = {
   claude: { empresa: 'Anthropic', instalar: 'Instala o Claude Code neste servidor (curl -fsSL https://claude.ai/install.sh | bash), confere com claude --version e me guia no login com a minha conta.' },
   codex: { empresa: 'OpenAI', instalar: 'Instala o Codex CLI da OpenAI neste servidor (npm i -g @openai/codex), confere com codex --version e me guia no login com a minha conta ChatGPT (codex login --device-auth). No fim, me avisa que já posso escolher o Codex numa conversa nova.' },
   antigravity: { empresa: 'Google', instalar: 'Instala o Antigravity CLI do Google neste servidor pelo instalador oficial (curl -fsSL https://antigravity.google/cli/install.sh | bash), confere se o comando agy funciona e me guia no login com a minha conta Google (link com código, pelo SSH). No fim, me avisa que já posso escolher o Antigravity numa conversa nova.' },
+  openrouter: { empresa: 'Centenas de modelos', instalar: 'Instala o Codex CLI da OpenAI neste servidor (npm i -g @openai/codex) e confere com codex --version: o OpenRouter roda por ele. No fim, me avisa que já posso configurar a chave e o modelo do OpenRouter em Configurações › OpenRouter.' },
 };
 async function escolherMotor() {
   const mot = await api('/api/config/motores');
@@ -477,7 +478,7 @@ async function escolherMotor() {
     <button class="motor-opcao ${m.instalado ? '' : 'falta'}" data-acao="${m.instalado ? 'abrir-motor' : 'instalar-motor'}" data-motor="${id}">
       <img src="/logos/${id}.svg" alt="" width="40" height="40">
       <b>${esc(m.nome)}</b><span>${esc(MOTORES_UI[id]?.empresa || '')}</span>
-      <em>${!m.instalado ? 'Não instalado · instalar' : m.logado === false ? 'Fazer login' : mot.padrao === id ? 'Último usado' : 'Pronto'}</em>
+      <em>${!m.instalado ? 'Não instalado · instalar' : m.logado === false ? (id === 'openrouter' ? 'Configurar chave e modelo' : 'Fazer login') : mot.padrao === id ? 'Último usado' : 'Pronto'}</em>
     </button>`).join('');
   $('#escolher-motor').hidden = false;
 }
@@ -734,6 +735,7 @@ document.addEventListener('click', async (e) => {
   if (a === 'arvore') { if (movel()) document.body.classList.remove('ver-conversas'); $('#arvore').classList.toggle('fechado'); guardar('arvoreFechada', $('#arvore').classList.contains('fechado')); pintarDock(); }
   if (a === 'nova-conversa') escolherMotor();
   if (a === 'fechar-seletor') fecharSeletor();
+  if (a === 'abrir-motor' && b.dataset.motor === 'openrouter' && b.querySelector('em')?.textContent === 'Configurar chave e modelo') { fecharSeletor(); abrirConfig(); return; }
   if (a === 'abrir-motor') { api('/api/config/motores', { method: 'POST', body: JSON.stringify({ padrao: b.dataset.motor }) }); novaConversa(null, b.dataset.motor); }
   if (a === 'instalar-motor') novaConversa(MOTORES_UI[b.dataset.motor].instalar, 'claude');
   if (a === 'conteudos') abrirConteudos();
@@ -749,6 +751,8 @@ document.addEventListener('click', async (e) => {
   if (a === 'config') abrirConfig();
   if (a === 'fechar-config') fecharConfig();
   if (a === 'whats-conectar') conectarWhats(b);
+  if (a === 'openrouter-chave') salvarOpenRouter({ chave: $('#openrouter-chave').value.trim() }, true);
+  if (a === 'openrouter-tirar') salvarOpenRouter({ chave: '' });
   if (a === 'cerebro-baixar') baixarCerebro();
   if (a === 'cerebro-escolher') $('#entrada-cerebro').click();
   if (a === 'cerebro-enviar') enviarCerebro();
@@ -905,7 +909,8 @@ async function tickConfig() {
 }
 function fecharConfig() { $('#folha-config').hidden = true; qrAtual = null; qrVencido = false; pintarDock(); }
 async function pintarConfig() {
-  const [cfg, mot, ext] = await Promise.all([api('/api/config'), api('/api/config/motores'), api('/api/extras')]);
+  const [cfg, mot, ext, orr] = await Promise.all([api('/api/config'), api('/api/config/motores'), api('/api/extras'), api('/api/config/openrouter')]);
+  setTimeout(async () => { const sel = $('#openrouter-modelo'); if (sel) sel.innerHTML = await opcoesOpenRouter(orr.modelo || ''); }, 0);
   if (!Cerebro.dados) await atualizarCerebro();
   const itemExtra = (x) => `<li class="extra"><span class="extra-logo"><img src="/logos/${esc(x.logo)}" alt=""></span>
       <span class="extra-texto"><b>${esc(x.nome)}</b><span>${esc(x.faz)}</span></span>
@@ -925,11 +930,22 @@ async function pintarConfig() {
     ${cartaoCerebro()}
     <section class="config-cartao">
       <div class="config-cabeca"><span class="config-icone azul">${ic('terminal')}</span>
-        <div class="config-titulo"><b>Motor de IA</b><span>Quem responde nas conversas: Claude Code, Codex (OpenAI) ou Antigravity (Google)</span></div></div>
+        <div class="config-titulo"><b>Motor de IA</b><span>Quem responde nas conversas: Claude Code, Codex (OpenAI), Antigravity (Google) ou OpenRouter (o modelo que você escolher)</span></div></div>
       <dl class="config-linhas"><div><dt>Conversas novas no painel</dt><dd class="config-escolha">${escolha('padrao')}</dd></div>
         <div><dt>WhatsApp</dt><dd class="config-escolha">${escolha('whatsapp')}</dd></div></dl>
       <p class="config-dica">Vale pras próximas conversas; as abertas seguem no motor em que começaram. No WhatsApp, a troca abre uma conversa nova.</p>
       ${Object.values(mot.motores).map((m) => `<p class="config-dica"><b>${esc(m.nome)}:</b> ${m.instalado ? '' : 'não instalado. '}${esc(m.login)}</p>`).join('')}
+    </section>
+    <section class="config-cartao">
+      <div class="config-cabeca"><span class="config-icone claro"><img class="logo-mini" src="/logos/openrouter.svg" alt=""></span>
+        <div class="config-titulo"><b>OpenRouter</b><span>Centenas de modelos com uma chave só, na sua conta do OpenRouter</span></div>
+        <span class="pilula ${orr.chave && orr.modelo ? 'conectado' : ''}">${orr.chave && orr.modelo ? 'pronto' : 'não configurado'}</span></div>
+      <dl class="config-linhas">
+        <div><dt>Chave</dt><dd>${orr.chave ? `<span class="config-sutil">configurada (termina em ${esc(orr.final)})</span> ` : ''}<input id="openrouter-chave" type="password" autocomplete="off" placeholder="${orr.chave ? 'trocar a chave' : 'sk-or-...'}" class="campo-curto"> <button class="botao-leve" data-acao="openrouter-chave">Salvar</button>${orr.chave ? ' <button class="botao-leve" data-acao="openrouter-tirar">Tirar</button>' : ''}</dd></div>
+        <div><dt>Modelo</dt><dd><input id="openrouter-filtro" type="search" placeholder="Filtrar modelos" class="campo-curto"> <select id="openrouter-modelo" class="campo-modelo"><option>Carregando modelos...</option></select></dd></div>
+      </dl>
+      ${Cerebro.erroOpenRouter ? `<p class="config-dica cerebro-erro">${esc(Cerebro.erroOpenRouter)}</p>` : ''}
+      <p class="config-dica">Roda pelo Codex deste servidor, com o modelo escolhido. A lista mostra só modelos que usam ferramentas (ler e gravar arquivos), com o tamanho do contexto e o preço por milhão de tokens (entrada/saída). Cada conversa cobra na sua conta do OpenRouter. Vale pras próximas conversas.</p>
     </section>
     <section class="config-cartao">
       <div class="config-cabeca"><span class="config-icone verde">${ic('zap')}</span>
@@ -987,6 +1003,26 @@ async function pintarConfig() {
       <div class="config-botoes"><button class="botao-leve" data-acao="pedir" data-pedido="${esc(pedidoDominio)}">${ic('conversaNova')} Pedir numa conversa</button></div>
     </section>`;
 }
+// ---------- OpenRouter: chave e modelo ----------
+async function salvarOpenRouter(dados, exigeChave) {
+  if (exigeChave && !dados.chave) { Cerebro.erroOpenRouter = 'Cole a chave do OpenRouter (começa com sk-or-).'; return pintarConfig(); }
+  const r = await api('/api/config/openrouter', { method: 'POST', body: JSON.stringify(dados) });
+  Cerebro.erroOpenRouter = r?.erro || '';
+  await pintarConfig();
+}
+let modelosOpenRouter = null;
+async function opcoesOpenRouter(atual) {
+  if (!modelosOpenRouter?.length) modelosOpenRouter = (await api('/api/openrouter/modelos').catch(() => ({ modelos: [] }))).modelos || [];
+  const preco = (m) => (m.entrada != null && m.saida != null ? ` · US$ ${m.entrada}/${m.saida} por milhão` : '');
+  const ctx = (m) => (m.contexto ? ` · ${Math.round(m.contexto / 1000)} mil tokens` : '');
+  return `<option value="">${modelosOpenRouter.length ? 'Escolha um modelo' : 'Não consegui carregar a lista do OpenRouter'}</option>${modelosOpenRouter.map((m) => `<option value="${esc(m.id)}" ${m.id === atual ? 'selected' : ''}>${esc(m.nome)}${esc(ctx(m))}${esc(preco(m))}</option>`).join('')}${atual && !modelosOpenRouter.some((m) => m.id === atual) ? `<option value="${esc(atual)}" selected>${esc(atual)}</option>` : ''}`;
+}
+document.addEventListener('change', (e) => { if (e.target.id === 'openrouter-modelo') salvarOpenRouter({ modelo: e.target.value }); });
+document.addEventListener('input', (e) => {
+  if (e.target.id !== 'openrouter-filtro') return;
+  const t = e.target.value.trim().toLowerCase();
+  for (const o of $('#openrouter-modelo')?.options || []) o.hidden = Boolean(t) && o.value !== '' && !o.textContent.toLowerCase().includes(t) && !o.selected;
+});
 async function conectarWhats(botao) {
   botao.disabled = true; qrVencido = false;
   try {

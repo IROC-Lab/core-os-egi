@@ -1,4 +1,5 @@
-// Core OS · motores de IA. Cada conversa roda num motor: Claude Code, Codex (OpenAI) ou Antigravity (Google).
+// Core OS · motores de IA. Cada conversa roda num motor: Claude Code, Codex (OpenAI), Antigravity (Google) ou
+// OpenRouter (o modelo que o dono escolher, rodando pelo Codex).
 // Aqui fica o que muda de um pro outro: como abrir o terminal, como rodar sem tela (WhatsApp),
 // e como ler o registro da conversa pra mostrar status e histórico no painel.
 import { spawn } from 'node:child_process';
@@ -24,7 +25,17 @@ export const MOTORES = {
     bin: process.env.AGY_BIN || 'agy',
     login: 'Na primeira conversa o painel mostra o link de login da conta Google; cole o código no terminal.',
   },
+  // OpenRouter roda pelo Codex com o OpenRouter como provedor (qualquer modelo do catálogo com ferramentas). Pelo Claude
+  // Code, o OpenRouter só garante modelos da Anthropic: por isso a base é o Codex. A chave vai só pelo ambiente.
+  openrouter: {
+    nome: 'OpenRouter',
+    bin: process.env.CODEX_BIN || 'codex',
+    login: 'Coloque a chave do OpenRouter e escolha o modelo em Configurações › OpenRouter.',
+  },
 };
+export const OPENROUTER_URL = 'https://openrouter.ai/api/v1';
+// programa por baixo de cada motor (o OpenRouter usa o Codex)
+export const baseDe = (id) => (id === 'openrouter' ? 'codex' : id);
 export const motorDe = (conv) => (MOTORES[conv?.motor] ? conv.motor : 'claude');
 
 // acha o executável no PATH (ou caminho absoluto); ~/.local/bin entra mesmo se o serviço não tiver no PATH
@@ -46,14 +57,28 @@ const temArquivo = (f) => { try { return fs.statSync(f).size > 0; } catch { retu
 export function logado(id) {
   if (id === 'codex') return temArquivo(path.join(CODEX_HOME, 'auth.json'));
   if (id === 'antigravity') return temArquivo(path.join(casa, '.gemini', 'antigravity-cli', 'antigravity-oauth-token'));
+  if (id === 'openrouter') return Boolean(process.env.OPENROUTER_API_KEY && process.env.OPENROUTER_MODEL);
   return true; // o Claude Code faz o próprio login na tela
 }
 const sh = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
+
+// Codex com o OpenRouter como provedor (por -c, sem mexer no config.toml). A chave fica só no ambiente (env_key);
+// na linha de comando vão o endereço e o modelo escolhido no painel, nunca a chave.
+export function argsOpenRouter() {
+  return ['-c', 'model_provider="openrouter"', '-c', 'model_providers.openrouter.name="OpenRouter"',
+    '-c', `model_providers.openrouter.base_url=${toml(OPENROUTER_URL)}`, '-c', 'model_providers.openrouter.env_key="OPENROUTER_API_KEY"',
+    '-c', 'model_providers.openrouter.wire_api="responses"', '-c', `model=${toml(process.env.OPENROUTER_MODEL || '')}`];
+}
 
 // ---------- terminal (uma conversa interativa) ----------
 export function comandoTerminal(conv, { prompt, jaTemClaude }) {
   const id = motorDe(conv);
   const bin = caminhoBin(id) || MOTORES[id].bin;
+  if (id === 'openrouter') {
+    const base = [...argsOpenRouter(), '-c', `developer_instructions=${toml(prompt)}`, '--sandbox', 'workspace-write', '--ask-for-approval', 'on-request'];
+    if (logado('openrouter')) return { bin, args: conv.sessaoMotor ? ['resume', ...base, conv.sessaoMotor] : base };
+    return { bin: 'bash', args: ['-c', "echo; echo '  OpenRouter sem chave ou sem modelo: configure em Configurações › OpenRouter no painel e abra outra conversa.'; sleep 3600"] };
+  }
   if (id === 'codex') {
     const base = ['-c', `developer_instructions=${toml(prompt)}`, '--sandbox', 'workspace-write', '--ask-for-approval', 'on-request'];
     const args = conv.sessaoMotor ? ['resume', ...base, conv.sessaoMotor] : base;
@@ -80,9 +105,9 @@ export function rodarSemTela(conv, texto, { prompt, env, cwd, jaTemClaude }) {
   const id = motorDe(conv);
   const bin = caminhoBin(id) || MOTORES[id].bin;
   let args; let saidaArq = null;
-  if (id === 'codex') {
+  if (baseDe(id) === 'codex') {
     saidaArq = path.join(os.tmpdir(), `core-os-codex-${conv.id}-${Date.now()}.txt`);
-    const base = ['-c', `developer_instructions=${toml(prompt)}`, '-c', 'sandbox_mode="danger-full-access"', '-c', 'approval_policy="never"',
+    const base = [...(id === 'openrouter' ? argsOpenRouter() : []), '-c', `developer_instructions=${toml(prompt)}`, '-c', 'sandbox_mode="danger-full-access"', '-c', 'approval_policy="never"',
       '--skip-git-repo-check', '--json', '-o', saidaArq];
     args = conv.sessaoMotor ? ['exec', 'resume', ...base, '--', conv.sessaoMotor, texto] : ['exec', ...base, '--', texto];
   } else if (id === 'antigravity') {
@@ -104,7 +129,7 @@ export function rodarSemTela(conv, texto, { prompt, env, cwd, jaTemClaude }) {
     proc.on('error', (e) => { clearTimeout(limite); pronto({ resposta: `Não consegui abrir o ${MOTORES[id].nome}: ${e.message}` }); });
     proc.on('close', () => {
       clearTimeout(limite);
-      if (id === 'codex') {
+      if (baseDe(id) === 'codex') {
         let sessao = null;
         for (const l of out.split('\n')) { try { const o = JSON.parse(l); sessao = o.thread_id || o.session_id || o.payload?.id || sessao; } catch { /* */ } }
         let resposta = '';
@@ -151,7 +176,7 @@ export function arquivoCodex(sessao) {
 
 // conversa de Codex aberta no terminal ainda sem id: liga ao rollout novo com a mesma pasta
 export function vincularCodex(conversas, vault) {
-  const soltas = conversas.filter((c) => c.motor === 'codex' && !c.sessaoMotor && c.iniciouTerminal && !c.arquivada);
+  const soltas = conversas.filter((c) => baseDe(c.motor) === 'codex' && !c.sessaoMotor && c.iniciouTerminal && !c.arquivada);
   if (!soltas.length) return false;
   const usados = new Set(conversas.map((c) => c.sessaoMotor).filter(Boolean));
   let mudou = false;

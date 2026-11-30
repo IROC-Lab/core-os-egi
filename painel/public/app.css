@@ -528,3 +528,9 @@ body.movel .folha-corpo { width: 100vw; height: calc(100dvh - 40px - var(--topo-
 body.movel .folha-topo { padding: 18px 16px 10px; }
 body.movel .grade-conteudos { padding: 6px 16px calc(24px + var(--base-segura)); }
 body.movel .grupo-itens { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+
+/* OpenRouter: chave e modelo (Configurações) */
+.config-icone.claro { background: var(--hover); }
+.config-icone.claro .logo-mini { width: 22px; height: 22px; }
+.campo-curto { height: 30px; padding: 0 9px; border-radius: 9px; border: 0.5px solid var(--linha); background: transparent; color: inherit; font: inherit; font-size: 13px; max-width: 200px; }
+.campo-modelo { height: 30px; max-width: 100%; border-radius: 9px; border: 0.5px solid var(--linha); background: var(--fundo); color: inherit; font: inherit; font-size: 13px; }
