@@ -27,7 +27,6 @@ const P = {
   circulo: '<circle cx="12" cy="12" r="8.5"/>',
   focar: '<path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15"/>',
   parar: '<rect x="6" y="6" width="12" height="12" rx="2.5"/>',
-  grafo: '<circle cx="6" cy="7" r="2.2"/><circle cx="17.5" cy="5.5" r="1.8"/><circle cx="12" cy="13" r="2.6"/><circle cx="5.5" cy="18" r="1.8"/><circle cx="18.5" cy="17.5" r="2.2"/><path d="M7.8 8.4l2.4 2.6M16.2 6.6l-2.9 4.4M10 14.6l-3 2.2M14.5 14.3l2.3 1.7"/>',
   engrenagem: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   zap: '<path d="M20 11.6a8.2 8.2 0 0 1-12 7.3L4 20l1.2-3.8A8.2 8.2 0 1 1 20 11.6z"/><path d="M9 8.8c0 3.4 2.8 6.2 6.2 6.2l1.3-1.6-2-1-1 .9a4 4 0 0 1-2.8-2.8l.9-1-1-2z"/>',
   fluxo: '<rect x="3" y="9" width="5" height="6" rx="1.5"/><rect x="16" y="4" width="5" height="6" rx="1.5"/><rect x="16" y="14" width="5" height="6" rx="1.5"/><path d="M8 12h3.5a1.5 1.5 0 0 0 1.5-1.5V8.5A1.5 1.5 0 0 1 14.5 7H16M11 12h0.5a1.5 1.5 0 0 1 1.5 1.5v2A1.5 1.5 0 0 0 14.5 17H16"/>',
@@ -485,7 +484,6 @@ async function escolherMotor() {
 const fecharSeletor = () => { $('#escolher-motor').hidden = true; };
 
 async function novaConversa(pedido, motor) {
-  if (Grafo.aberto) Grafo.fechar();
   fecharSeletor();
   verConversas(false);
   // o pedido (se houver) é escrito pelo servidor na caixa do agente, sem enviar: a pessoa lê e aperta Enter
@@ -701,7 +699,7 @@ const Visor = {
     else palco.append(el('div', 'visor-doc visor-sem-previa', `${ic('doc')}<b>Sem prévia pra esse tipo de arquivo</b><a class="botao-leve" href="${baixar(c)}" download>${ic('baixar')} Baixar</a>`));
   },
 };
-// mídia abre no visor de onde vier (árvore, grafo, conteúdos); nota continua virando card no canvas
+// mídia abre no visor de onde vier (árvore, conteúdos); nota continua virando card no canvas
 async function abrir(caminho) {
   const t = tipoDe(caminho);
   if (t !== 'imagem' && t !== 'video') return abrirArquivo(caminho);
@@ -717,20 +715,22 @@ async function abrir(caminho) {
 // ---------- dock e ações ----------
 const aberta = (q) => (q === 'arvore' ? !$('#arvore').classList.contains('fechado') : false);
 function pintarDock() {
-  const icones = { conversas: 'conversas', arvore: 'arvore', grafo: 'grafo', config: 'engrenagem', 'nova-conversa': 'conversaNova', conteudos: 'grade', centralizar: 'mira', sair: 'sair',
+  const icones = { conversas: 'conversas', arvore: 'arvore', config: 'engrenagem', 'nova-conversa': 'conversaNova', conteudos: 'grade', centralizar: 'mira', sair: 'sair',
     tema: document.documentElement.dataset.tema === 'escuro' ? 'sol' : 'lua' };
   document.querySelectorAll('#dock button').forEach((b) => { b.innerHTML = ic(icones[b.dataset.acao]); });
   $('#dock [data-acao="arvore"]')?.classList.toggle('ligado', !$('#arvore')?.classList.contains('fechado'));
-  $('#dock [data-acao="conversas"]')?.classList.toggle('ligado', document.body.classList.contains('ver-conversas'));
+  $('#dock [data-acao="conversas"]')?.classList.toggle('ligado', document.body.classList.contains('movel') ? document.body.classList.contains('ver-conversas') : !$('#conversas')?.classList.contains('fechado')); // pela classe: o dock pinta antes de movel() existir
   $('#dock [data-acao="conteudos"]')?.classList.toggle('ligado', !$('#folha-conteudos')?.hidden);
-  $('#dock [data-acao="grafo"]')?.classList.toggle('ligado', !$('#grafo')?.hidden);
   $('#dock [data-acao="config"]')?.classList.toggle('ligado', !$('#folha-config')?.hidden);
 }
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-acao]');
   if (!b) return;
   const a = b.dataset.acao;
-  if (a === 'conversas') verConversas();
+  if (a === 'conversas') {
+    if (movel()) verConversas();
+    else { $('#conversas').classList.toggle('fechado'); guardar('conversasFechadas', $('#conversas').classList.contains('fechado')); pintarDock(); }
+  }
   if (a === 'arvore') { if (movel()) document.body.classList.remove('ver-conversas'); $('#arvore').classList.toggle('fechado'); guardar('arvoreFechada', $('#arvore').classList.contains('fechado')); pintarDock(); }
   if (a === 'nova-conversa') escolherMotor();
   if (a === 'fechar-seletor') fecharSeletor();
@@ -746,7 +746,6 @@ document.addEventListener('click', async (e) => {
   if (a === 'centralizar') centralizarTudo();
   if (a === 'tema') aplicarTema(document.documentElement.dataset.tema === 'escuro' ? 'claro' : 'escuro');
   if (a === 'recarregar-arvore') carregarArvore();
-  if (a === 'grafo') (Grafo.aberto ? Grafo.fechar() : Grafo.abrir());
   if (a === 'config') abrirConfig();
   if (a === 'fechar-config') fecharConfig();
   if (a === 'whats-conectar') conectarWhats(b);
@@ -769,130 +768,7 @@ document.addEventListener('keydown', (e) => {
   else if (!$('#escolher-motor').hidden) fecharSeletor();
   else if (!$('#folha-conteudos').hidden) fecharConteudos();
   else if (!$('#folha-config').hidden) fecharConfig();
-  else if (Grafo.aberto) Grafo.fechar();
 });
-
-// ---------- grafo (pontinhos ligados, estilo Obsidian) ----------
-const Grafo = {
-  aberto: false, nos: [], lig: [], cam: { x: 0, y: 0, z: 1 }, alfa: 1, hover: null, arrastado: null,
-  async abrir() {
-    const dados = await api('/api/grafo');
-    const antigos = new Map(this.nos.map((n) => [n.id, n]));
-    const tela = $('#grafo-tela');
-    this.nos = dados.nos.map((n, i) => {
-      const a = antigos.get(n.id); const ang = i * 2.4; const r = 30 + Math.sqrt(i) * 28;
-      return { ...n, x: a?.x ?? Math.cos(ang) * r, y: a?.y ?? Math.sin(ang) * r, vx: 0, vy: 0, grau: 0 };
-    });
-    const idx = new Map(this.nos.map((n) => [n.id, n]));
-    this.lig = dados.ligacoes.map((l) => ({ a: idx.get(l.de), b: idx.get(l.para), tipo: l.tipo })).filter((l) => l.a && l.b);
-    for (const l of this.lig) { l.a.grau++; l.b.grau++; }
-    this.viz = new Map(this.nos.map((n) => [n, new Set()]));
-    for (const l of this.lig) { this.viz.get(l.a).add(l.b); this.viz.get(l.b).add(l.a); }
-    $('#grafo').hidden = false; this.aberto = true; pintarDock();
-    this.ajustar(tela);
-    // acomoda o desenho antes de mostrar (o movimento final fica só no ajuste fino)
-    this.alfa = 1; for (let i = 0; i < 500; i++) this.passo();
-    this.alfa = 0.12;
-    if (!this.cam.iniciada) this.enquadrar();
-    if (!this.ligado) this.ligar(tela);
-    cancelAnimationFrame(this.raf); const loop = () => { this.passo(); this.desenhar(tela); if (this.aberto) this.raf = requestAnimationFrame(loop); }; loop();
-    this.timer = setInterval(() => { if (this.aberto && document.hidden) { this.passo(); this.desenhar(tela); } }, 50);
-  },
-  enquadrar() {
-    let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
-    for (const n of this.nos) { x1 = Math.min(x1, n.x); y1 = Math.min(y1, n.y); x2 = Math.max(x2, n.x); y2 = Math.max(y2, n.y); }
-    const esq = aberta('arvore') ? 300 : 20, dir = 350, topo = 70, base = 110;
-    const lw = innerWidth - esq - dir, lh = innerHeight - topo - base;
-    const z = Math.min(1.3, lw / (x2 - x1 + 120), lh / (y2 - y1 + 120));
-    this.cam = { z, x: esq + lw / 2 - ((x1 + x2) / 2) * z, y: topo + lh / 2 - ((y1 + y2) / 2) * z, iniciada: true };
-  },
-  fechar() { this.aberto = false; $('#grafo').hidden = true; $('#grafo-rotulo').hidden = true; cancelAnimationFrame(this.raf); clearInterval(this.timer); pintarDock(); },
-  ajustar(tela) { const d = devicePixelRatio || 1; tela.width = innerWidth * d; tela.height = innerHeight * d; this.dpr = d; },
-  raio(n) { return n.tipo === 'pasta' ? 2.8 + Math.sqrt(n.grau) * 0.9 : 2 + Math.sqrt(n.grau) * 0.5; },
-  passo() {
-    if (this.alfa < 0.004) return;
-    const N = this.nos; const k = this.alfa;
-    for (let i = 0; i < N.length; i++) for (let j = i + 1; j < N.length; j++) {
-      const a = N[i], b = N[j]; let dx = b.x - a.x, dy = b.y - a.y; let d2 = dx * dx + dy * dy || 0.01;
-      if (d2 > 90000) continue; const f = (700 / d2) * k; const d = Math.sqrt(d2); dx /= d; dy /= d;
-      a.vx -= dx * f; a.vy -= dy * f; b.vx += dx * f; b.vy += dy * f;
-    }
-    for (const l of this.lig) {
-      const alvo = l.tipo === 'pasta' ? 34 : 60; const dx = l.b.x - l.a.x, dy = l.b.y - l.a.y; const d = Math.sqrt(dx * dx + dy * dy) || 0.01;
-      const f = ((d - alvo) / d) * 0.06 * k; l.a.vx += dx * f; l.a.vy += dy * f; l.b.vx -= dx * f; l.b.vy -= dy * f;
-    }
-    for (const n of N) {
-      n.vx -= n.x * 0.012 * k; n.vy -= n.y * 0.012 * k;
-      if (n === this.arrastado) { n.vx = n.vy = 0; continue; }
-      n.vx *= 0.82; n.vy *= 0.82;
-      const v = Math.hypot(n.vx, n.vy); if (v > 18) { n.vx *= 18 / v; n.vy *= 18 / v; }
-      n.x += n.vx; n.y += n.vy;
-    }
-    this.alfa *= 0.992;
-  },
-  desenhar(tela) {
-    const c = tela.getContext('2d'); const d = this.dpr; const cs = getComputedStyle(document.documentElement);
-    const cor = (v) => cs.getPropertyValue(v).trim();
-    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, tela.width, tela.height);
-    c.setTransform(d * this.cam.z, 0, 0, d * this.cam.z, d * this.cam.x, d * this.cam.y);
-    const h = this.hover; const viz = h ? this.viz.get(h) : null;
-    c.lineWidth = 1 / this.cam.z;
-    for (const l of this.lig) {
-      const ativa = h && (l.a === h || l.b === h);
-      c.strokeStyle = ativa ? cor('--acento') : cor('--texto-3'); c.globalAlpha = h ? (ativa ? 0.9 : 0.06) : (l.tipo === 'link' ? 0.35 : 0.18);
-      c.beginPath(); c.moveTo(l.a.x, l.a.y); c.lineTo(l.b.x, l.b.y); c.stroke();
-    }
-    const cores = { pasta: cor('--acento'), nota: cor('--texto-2'), midia: cor('--laranja') };
-    for (const n of this.nos) {
-      const foco = !h || n === h || viz.has(n);
-      c.globalAlpha = foco ? 1 : 0.15; c.fillStyle = cores[n.tipo];
-      c.beginPath(); c.arc(n.x, n.y, this.raio(n) * (n === h ? 1.5 : 1), 0, Math.PI * 2); c.fill();
-    }
-    c.globalAlpha = 1; c.fillStyle = cor('--texto'); c.textAlign = 'center'; c.textBaseline = 'top';
-    const fs = 10.5 / Math.max(this.cam.z, 0.6);
-    c.font = `500 ${fs}px -apple-system, BlinkMacSystemFont, Inter, sans-serif`;
-    for (const n of this.nos) {
-      const raiz = n.tipo === 'pasta' && !n.id.includes('/');
-      const mostra = (h && (n === h || viz.has(n))) || (!h && (raiz || this.cam.z > 2.8));
-      if (!mostra) continue;
-      c.globalAlpha = n === h ? 1 : 0.55; c.fillText(n.nome, n.x, n.y + this.raio(n) + 4);
-    }
-    c.globalAlpha = 1;
-  },
-  noEm(x, y) {
-    const wx = (x - this.cam.x) / this.cam.z, wy = (y - this.cam.y) / this.cam.z;
-    let melhor = null, dm = Infinity;
-    for (const n of this.nos) { const d = Math.hypot(n.x - wx, n.y - wy); if (d < this.raio(n) + 6 / this.cam.z && d < dm) { dm = d; melhor = n; } }
-    return melhor;
-  },
-  ligar(tela) {
-    this.ligado = true;
-    addEventListener('resize', () => this.aberto && this.ajustar(tela));
-    tela.addEventListener('wheel', (e) => {
-      e.preventDefault();
-      if (e.ctrlKey || e.metaKey || Math.abs(e.deltaY) > 0) {
-        const f = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)); const z = Math.min(4, Math.max(0.2, this.cam.z * f)); const k = z / this.cam.z;
-        this.cam.x = e.clientX - (e.clientX - this.cam.x) * k; this.cam.y = e.clientY - (e.clientY - this.cam.y) * k; this.cam.z = z;
-      }
-    }, { passive: false });
-    tela.addEventListener('pointermove', (e) => {
-      if (this.pan) { this.cam.x = this.pan.cx + e.clientX - this.pan.x; this.cam.y = this.pan.cy + e.clientY - this.pan.y; return; }
-      if (this.arrastado) { this.arrastado.x = (e.clientX - this.cam.x) / this.cam.z; this.arrastado.y = (e.clientY - this.cam.y) / this.cam.z; this.alfa = Math.max(this.alfa, 0.3); this.moveu = true; return; }
-      const n = this.noEm(e.clientX, e.clientY); this.hover = n; tela.style.cursor = n ? 'pointer' : 'grab';
-      const r = $('#grafo-rotulo');
-      if (n) { r.hidden = false; r.textContent = n.id; r.style.left = `${e.clientX + 14}px`; r.style.top = `${e.clientY + 14}px`; } else r.hidden = true;
-    });
-    tela.addEventListener('pointerdown', (e) => {
-      tela.setPointerCapture(e.pointerId); this.moveu = false;
-      const n = this.noEm(e.clientX, e.clientY);
-      if (n) this.arrastado = n; else { this.pan = { x: e.clientX, y: e.clientY, cx: this.cam.x, cy: this.cam.y }; tela.classList.add('arrastando'); }
-    });
-    tela.addEventListener('pointerup', () => {
-      const n = this.arrastado; this.arrastado = null; this.pan = null; tela.classList.remove('arrastando');
-      if (n && !this.moveu && n.tipo !== 'pasta') { this.fechar(); abrir(n.id); }
-    });
-  },
-};
 
 // ---------- cérebro: baixar e enviar em zip (Configurações) ----------
 // O servidor trabalha em segundo plano e a tela pergunta como está. O envio vai em pedaços (o proxy na frente do
@@ -1150,6 +1026,7 @@ async function iniciar() {
   document.querySelectorAll('.ic-enviar').forEach((x) => { x.innerHTML = ic('enviar'); });
   document.querySelectorAll('.ic-baixar').forEach((x) => { x.innerHTML = ic('baixar'); });
   if (recuperar('arvoreFechada', false) || movel()) $('#arvore').classList.add('fechado');
+  if (recuperar('conversasFechadas', false)) $('#conversas').classList.add('fechado');
   pintarDock();
   await Promise.all([carregarArvore(), atualizarEstado()]);
   await pintarComece();

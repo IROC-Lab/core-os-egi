@@ -225,34 +225,6 @@ app.post('/api/enviar', (req, res) => {
   out.on('error', erro); req.on('aborted', erro);
 });
 
-// ---------- grafo (visão estilo Obsidian) ----------
-function montarGrafo() {
-  const nos = []; const ligacoes = []; const porNome = new Map(); const existe = new Set();
-  (function andar(lista, pai) {
-    for (const n of lista) {
-      if (n.caminho.startsWith('.claude/hooks') || n.caminho === 'sessoes' || n.caminho.startsWith('sessoes/')) continue;
-      const tipo = n.tipo === 'pasta' ? 'pasta' : /\.md$/i.test(n.nome) ? 'nota' : MIDIA.test(n.nome) ? 'midia' : 'outro';
-      if (tipo === 'outro') continue;
-      nos.push({ id: n.caminho, nome: n.nome.replace(/\.md$/i, ''), tipo });
-      existe.add(n.caminho);
-      if (tipo !== 'pasta') { const b = n.nome.replace(/\.md$/i, '').toLowerCase(); if (!porNome.has(b)) porNome.set(b, n.caminho); }
-      if (pai) ligacoes.push({ de: pai, para: n.caminho, tipo: 'pasta' });
-      if (n.filhos) andar(n.filhos, n.caminho);
-    }
-  })(arvore(CFG.vault), null);
-  for (const n of nos.filter((x) => x.tipo === 'nota')) {
-    let txt = ''; try { txt = fs.readFileSync(path.join(CFG.vault, n.id), 'utf8'); } catch { continue; }
-    const dir = path.posix.dirname(n.id);
-    const alvos = new Set();
-    for (const m of txt.matchAll(/!?\[\[([^\]|#]+)/g)) { const c = porNome.get(path.posix.basename(m[1].trim()).replace(/\.md$/i, '').toLowerCase()); if (c) alvos.add(c); }
-    for (const m of txt.matchAll(/\]\(([^)#\s]+)\)/g)) { const c = path.posix.normalize(path.posix.join(dir, decodeURI(m[1]))); if (existe.has(c)) alvos.add(c); }
-    for (const m of txt.matchAll(/`([^`\s]+)`/g)) { const c = m[1].replace(/\/$/, ''); if (existe.has(c)) alvos.add(c); else { const r = path.posix.normalize(path.posix.join(dir, c)); if (existe.has(r)) alvos.add(r); } }
-    for (const a of alvos) if (a !== n.id) ligacoes.push({ de: n.id, para: a, tipo: 'link' });
-  }
-  return { nos, ligacoes };
-}
-app.get('/api/grafo', (req, res) => res.json(montarGrafo()));
-
 // ---------- configurações: canais ----------
 async function evo(caminho, opcoes = {}) {
   const { EVO_URL, EVO_KEY } = process.env;
